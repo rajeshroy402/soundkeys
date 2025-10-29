@@ -1,0 +1,12 @@
+Package: soundkeys
+Version: 1.1
+Section: utils
+Priority: optional
+Architecture: all
+Depends: python3, python3-pygame, python3-pynput
+Maintainer: Your Name <you@example.com>
+Description: Keyboard soundboard with multiple sound profiles
+ This package installs a script that plays a different sound whenever a
+ keyboard key is pressed.  Profiles include gun, cat, dog and mix (random).
+ Function keys F5–F8 switch profiles; Esc quits.  Sound files live under
+ /usr/share/soundkeys/sounds and can be replaced with your own effects.

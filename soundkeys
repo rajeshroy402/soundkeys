@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""
+soundkeys – Play sounds on key presses with selectable profiles.
+
+This program listens for keyboard events and plays a short sound from the
+selected profile (gun, cat, dog or mix) every time a key is pressed. The
+default profile is "mix", which randomly chooses from all available sounds.
+
+Usage: soundkeys [--profile PROFILE]
+
+Dependencies:
+  - python3
+  - pygame (python3-pygame package on Debian-based systems)
+
+Sound files should reside under a directory named "sounds" alongside this
+script in subdirectories named after their profile (e.g. "cat", "dog", "gun").
+The Debian package installs these files under /usr/share/soundkeys/sounds.
+
+You can switch profiles at runtime using function keys:
+  F5 – cat
+  F6 – dog
+  F7 – gun
+  F8 – mix
+
+Press Escape to quit.
+
+This program intentionally avoids heavy dependencies and uses pygame both for
+audio playback and keyboard event handling.
+"""
+
+import argparse
+import os
+import random
+import sys
+from pathlib import Path
+
+try:
+    import pygame
+except ImportError:
+    print(
+        "pygame is required to run this program. Please install the python3-pygame package.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+# Pynput is used for global keyboard listening
+try:
+    from pynput import keyboard
+except ImportError:
+    print(
+        "pynput is required for global key listening. Install it via `sudo apt install python3-pynput` or `pip3 install --user pynput`.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+
+def load_sounds(base_dir: Path):
+    """Load sound files into a dictionary keyed by profile."""
+    sounds = {}
+    for profile_dir in base_dir.iterdir():
+        if profile_dir.is_dir():
+            clips = []
+            for file in sorted(profile_dir.glob("*.wav")):
+                try:
+                    sound = pygame.mixer.Sound(str(file))
+                    clips.append(sound)
+                except pygame.error as e:
+                    print(f"Warning: could not load {file}: {e}")
+            if clips:
+                sounds[profile_dir.name] = clips
+    return sounds
+
+
+def pick_sound(sounds, profile):
+    """Return a random pygame.Sound object from the given profile."""
+    if profile == 'mix':
+        all_sounds = [s for clip_list in sounds.values() for s in clip_list]
+        if not all_sounds:
+            return None
+        return random.choice(all_sounds)
+    if profile in sounds and sounds[profile]:
+        return random.choice(sounds[profile])
+    return None
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Play sounds on key presses with selectable profiles.")
+    parser.add_argument(
+        "--profile",
+        choices=["mix", "gun", "cat", "dog"],
+        default="mix",
+        help="Initial sound profile. Use F5–F8 to change at runtime.",
+    )
+    args = parser.parse_args()
+
+    # Determine the location of the sounds directory. Try the directory next to this script.
+    script_path = Path(__file__).resolve()
+    possible_base = script_path.parent / "sounds"
+    if not possible_base.exists():
+        possible_base = Path("/usr/share/soundkeys/sounds")
+    if not possible_base.exists():
+        print(f"Could not find sounds directory at {possible_base}", file=sys.stderr)
+        sys.exit(1)
+
+    # Initialize pygame mixer for sound playback
+    pygame.init()
+    try:
+        pygame.mixer.init()
+    except pygame.error as e:
+        print(f"Failed to initialize audio mixer: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    sounds = load_sounds(possible_base)
+    if not sounds:
+        print("No sound files found. Exiting.", file=sys.stderr)
+        sys.exit(1)
+
+    # Selected profile (mutable from inner callback)
+    profile = args.profile
+
+    print(f"Starting soundkeys with profile '{profile}'. Press Esc to quit.")
+    print("Switch profiles at runtime: F5=cat, F6=dog, F7=gun, F8=mix.")
+
+    # Define the callback for key presses
+    def on_press(key):
+        nonlocal profile
+        try:
+            if key == keyboard.Key.esc:
+                # Stop listener
+                return False
+            elif key == keyboard.Key.f5:
+                profile = 'cat'
+                print("Switched to profile: cat")
+            elif key == keyboard.Key.f6:
+                profile = 'dog'
+                print("Switched to profile: dog")
+            elif key == keyboard.Key.f7:
+                profile = 'gun'
+                print("Switched to profile: gun")
+            elif key == keyboard.Key.f8:
+                profile = 'mix'
+                print("Switched to profile: mix")
+            else:
+                snd = pick_sound(sounds, profile)
+                if snd:
+                    try:
+                        snd.play()
+                    except pygame.error as e:
+                        print(f"Error playing sound: {e}", file=sys.stderr)
+        except Exception as e:
+            print(f"Error in key handler: {e}", file=sys.stderr)
+
+    # Start the global key listener
+    with keyboard.Listener(on_press=on_press) as listener:
+        try:
+            listener.join()
+        except KeyboardInterrupt:
+            # Allow Ctrl+C to exit
+            pass
+
+    pygame.quit()
+
+
+if __name__ == '__main__':
+    main()
